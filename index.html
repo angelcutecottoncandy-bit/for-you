@@ -3295,12 +3295,12 @@ function burst({ x = G.view.cx, y = G.view.cy, hold = 1.5, covered, parted } = {
 }
 
 /* While the last recording plays, those that made the year leave it for a while and fly one behind the other along
-   a line without an end: a ring, then the sign for always, then a heart. */
+   a line without an end: a heart, then the sign for always, then a ring. */
 const roam = { k: 0, want: 0, t: 0 }, spot = { x: 0, y: 0, z: 0 }, ahead = { x: 0, y: 0, z: 0 };
 const EVEN = 180, FORMS = [
-  a => [sin(a), -cos(a) * .86, cos(a) * .9],
-  a => [sin(a) * 1.10, -sin(2 * a) * .52, cos(a)],
   a => [sin(a) ** 3, -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) / 15.5 - .06, .5 * sin(a)],
+  a => [sin(a) * 1.10, -sin(2 * a) * .52, cos(a)],
+  a => [sin(a), -cos(a) * .86, cos(a) * .9],
 ].map(form => {
   /* the same distance between all of them, wherever the line bends */
   const fine = Array.from({ length: 1441 }, (_, i) => form(i / 1440 * TAU)), len = [0], out = []; let j = 1;
@@ -3308,27 +3308,27 @@ const EVEN = 180, FORMS = [
   for (let i = 0; i <= EVEN; i++) { const at = len[1440] * i / EVEN; while (j < 1440 && len[j] < at) j++; const k = (at - len[j - 1]) / (len[j] - len[j - 1] || 1); out.push(fine[j - 1].map((c, n) => lerp(c, fine[j][n], k))); }
   return out;
 });
-const STAY = 27, TURN = 5.5, LAP = 26, reach = v => min(v.w * .395, v.h * .235), heard = ago => G.voice ? G.voice.heard(ago) : 0;
+const STAY = 27, TURN = 5.5, LAP = 26, reach = v => min(v.w * .40, v.h * .27), heard = ago => G.voice ? G.voice.heard(ago) : 0;
 function lineAt(s, out) {
   const v = G.view, r = reach(v), n = FORMS.length, at = roam.t / STAY, i = floor(at), k = smooth(1 - TURN / STAY, 1, at - i), f = (s - floor(s)) * EVEN, e = min(EVEN - 1, floor(f)), u = f - e, a = FORMS[i % n], b = FORMS[(i + 1) % n];
-  const mix = c => lerp(lerp(a[e][c], a[e + 1][c], u), lerp(b[e][c], b[e + 1][c], u), k), swell = 1 + .035 * sin(G.time * .5);
+  const mix = c => lerp(lerp(a[e][c], a[e + 1][c], u), lerp(b[e][c], b[e + 1][c], u), k), swell = 1 + .02 * sin(G.time * .4);
   out.x = v.cx + mix(0) * r * swell; out.y = v.h * (v.portrait ? .365 : .345) + mix(1) * r * swell; out.z = mix(2) * 80; return out;
 }
 function adrift(b, dt) {
-  const v = G.view, t = G.time, lv = heard(b.place * .5), r = reach(v), fine = clamp(r / 250, .6, 1), wide = (1 + lv * 1.1) * fine; let tx = 0, ty = 0, pull = 2.1;
+  const v = G.view, t = G.time, r = reach(v), fine = clamp(r / 250, .6, 1), wide = fine; let tx = 0, ty = 0, pull = 2.1;
   if (b.joins) { const s = b.place + roam.t / LAP; lineAt(s, spot); lineAt(s + .004, ahead); tx = (ahead.x - spot.x) / (.004 * LAP); ty = (ahead.y - spot.y) / (.004 * LAP); }
   /* the loose ones roam the sky around it */
   else { const s = t * .055 + b.seed; spot.x = v.cx + (G.noise(s, 11) + G.noise(s * 2.3, 13) * .4) * v.w * .62; spot.y = v.h * (.33 + .30 * G.noise(s, 12)); spot.z = b.asideX * 4; pull = .9; }
-  const wx = (spot.x + b.asideX * wide - b.x) * pull + tx + G.noise(t * .7 + b.seed, 1) * 46 * fine, wy = (spot.y + b.asideY * wide - b.y) * pull + ty + G.noise(t * .8 + b.seed, 2) * 40 * fine, most = 300 / max(300, hypot(wx, wy)), q = roam.k * roam.k;
+  const wx = (spot.x + b.asideX * wide - b.x) * pull + tx + G.noise(t * .35 + b.seed, 1) * 20 * fine, wy = (spot.y + b.asideY * wide - b.y) * pull + ty + G.noise(t * .4 + b.seed, 2) * 18 * fine, most = 300 / max(300, hypot(wx, wy)), q = roam.k * roam.k;
   b.size = damp(b.size, b.free * fine, 1.2 * q, dt); b.vx = damp(b.vx, wx * most, 2.6 * q + .2, dt); b.vy = damp(b.vy, wy * most, 2.6 * q + .2, dt); b.vz = damp(b.vz, (spot.z + b.asideX - b.z) * 1.2, 1.6, dt);
-  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.scare = damp(b.scare, 0, 1.4, dt); steer(b, dt, 4); beat(b, dt * (.8 + .3 * lv), .9 + .4 * lv);
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.scare = damp(b.scare, 0, 1.4, dt); steer(b, dt, 2.2); beat(b, dt * .34, .6);
 }
 /* gather() calls them back to their places. */
 function loosen() {
   if (!sitters.length) return;
   roam.t = 0; roam.want = 1;
   for (const b of sitters) {
-    if (!b.free) { b.free = b.kind === 3 ? b.w0 * 1.3 : 54; b.joins = rnd() < .86; b.place = rnd(); b.asideX = (rnd() + rnd() - 1) * 26; b.asideY = (rnd() + rnd() - 1) * 26; }
+    if (!b.free) { b.free = b.kind === 3 ? b.w0 * 1.3 : 54; b.joins = rnd() < .95; b.place = rnd(); b.asideX = (rnd() + rnd() - 1) * 26; b.asideY = (rnd() + rnd() - 1) * 26; }
     b.vx = any(-20, 20); b.vy = any(-60, -20); b.vz = 0; b.live = adrift;
   }
 }
@@ -4575,7 +4575,7 @@ let level = 0, head = 0, part = 0;
 const trail = new Float32Array(180);
 if (decks.length) G.tick((t, dt) => {
   const want = talk && !deck.paused && !talk.rest && deck.readyState > 2 ? loudness(deck.item, deck.currentTime + .03) : 0;
-  level = damp(level, want, want > level ? 20 : 7, dt);
+  level = damp(level, want, want > level ? 8 : 3.5, dt);
   for (part += dt * 60; part >= 1; part--) { head = (head + 1) % 180; trail[head] = level; }
 });
 
@@ -6751,7 +6751,7 @@ async function play() {
   clearInterval(beat);
 
   /* While the last recording plays the night stays. Now and then those that made the year leave it and draw in the sky:
-     a ring, the sign for always, a heart. Then they come back, and the year stands there again. */
+     a heart, the sign for always, a ring. Then they come back, and the year stands there again. */
   const linger = async (seconds, every) => {
     let next = 2;
     for (let left = seconds; left > 0 && !gone() && G.voice.busy('end'); left -= .5) {
@@ -6765,10 +6765,10 @@ async function play() {
     await linger(first ? 7 : 24, 5);
     if (gone() || !G.voice.busy('end') || quick) continue;
     G.flock.loosen(); G.sound.play('flutter', { gain: .6 });
-    G.tween(3, k => { if (line) line.alpha = 1 - .68 * k; });
+    G.tween(3, k => { if (line) line.alpha = 1 - .92 * k; });
     await linger(81, 9);
     if (gone()) return;
-    if (G.voice.busy('end')) { G.flock.gather(seats, 6); G.tween(4, k => { if (line) line.alpha = .32 + .68 * k; }); await G.wait(6); }
+    if (G.voice.busy('end')) { G.flock.gather(seats, 6); G.tween(4, k => { if (line) line.alpha = .08 + .92 * k; }); await G.wait(6); }
   }
   if (gone()) return;
   const since = G.time;
