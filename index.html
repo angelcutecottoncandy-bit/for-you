@@ -687,8 +687,8 @@ G.words = {
   closing: say(ours.newYear && ours.newYear.words),
   song: say(ours.song),
 };
-/* The recordings: with the photos, with the letter, and at the end. Written by hand, a plain name will do too. */
-G.words.voices = Object.fromEntries(['photos', 'letter', 'end'].map(place => {
+/* The recordings: with the first butterfly, with the photos, with the letter, and at the end. Written by hand, a plain name will do too. */
+G.words.voices = Object.fromEntries(['start', 'photos', 'letter', 'end'].map(place => {
   const list = (ours.voices || {})[place], shapes = window.SHAPES || {};
   return [place, (Array.isArray(list) ? list : [list]).map(f => say(f && f.file || f)).filter(Boolean).map(file => {
     const shape = shapes[file] || {};
@@ -4458,7 +4458,7 @@ G.hud = {
 (() => {
 'use strict';
 const G = window.Gift, { lerp, damp, smooth } = G;
-const PLACES = G.words.voices, EVERY = Object.values(PLACES).flat(), AFTER = { photos: 'letter', letter: 'end' };
+const PLACES = G.words.voices, EVERY = Object.values(PLACES).flat(), AFTER = { start: 'photos', photos: 'letter', letter: 'end' };
 
 /* ───────── two players ─────────
    One plays while the other gets the next recording ready. They stream, so the length does not matter. */
@@ -4503,7 +4503,7 @@ function sync() {
   if (!deck.paused) return;
   const t = talk, p = deck.play();
   /* Opened straight at one part, nobody has touched the page yet, and browsers want that first. */
-  if (p) p.catch(err => { if (talk === t && err && err.name === 'NotAllowedError' && !t.asked) { t.asked = true; G.hud.hint('press anywhere to hear it', { gesture: 'tap', delay: 0 }); } });
+  if (p) p.catch(err => { if (talk === t && err && err.name === 'NotAllowedError' && !t.asked) { t.asked = true; if (t.place !== 'start') G.hud.hint('press anywhere to hear it', { gesture: 'tap', delay: 0 }); } });
 }
 /* A breath between two recordings. None after one that could not be played. */
 function next(breath = 900) {
@@ -4532,7 +4532,7 @@ async function trouble() {
 }
 decks.forEach(a => {
   a.preload = 'auto';
-  a.addEventListener('playing', () => { if (a === deck && talk) { talk.stuck = 0; if (talk.asked) { talk.asked = false; G.hud.hint(null); } } });
+  a.addEventListener('playing', () => { if (a === deck && talk) { talk.stuck = 0; if (talk.asked) { talk.asked = false; if (talk.place !== 'start') G.hud.hint(null); } } });
   a.addEventListener('ended', () => { if (a === deck && talk && !talk.rest) next(); });
   a.addEventListener('error', () => { if (a === deck && talk && !talk.rest) trouble(); else a.item = null; });
 });
@@ -4590,6 +4590,7 @@ G.voice = {
   heard: ago => trail[(head - Math.min(179, Math.floor(Math.max(0, ago) * 60)) + 180) % 180],
   /* is there still something to hear in this part? */
   busy: place => !!talk && talk.place === place && G.sound.on,
+  has: place => PLACES[place].length > 0,
   /* get the first recording of a part ready, long before it is needed */
   ready(place) { const first = PLACES[place][0]; if (first && !talk && !decks.some(a => a.item === first)) open(deck, first); },
   /* This part begins: what played before stops, and its own recordings start. */
@@ -4598,7 +4599,7 @@ G.voice = {
     const list = PLACES[place]; if (!list.length) return;
     const t = talk = { place, list, i: 0, asked: false, rest: 0, stuck: 0, seen: -1, watch: setInterval(watch, 1000) };
     G.sound.hush(true);
-    t.rest = setTimeout(() => { if (talk === t) start(0); }, 600);
+    t.rest = setTimeout(() => { if (talk === t) start(0); }, place === 'start' ? 0 : 600);
   },
   stop: finish,
   _: { decks, get talk() { return talk; }, get deck() { return deck; } },
@@ -4625,7 +4626,8 @@ function string(t) {
     const u = i / (pts.length - 1), arch = Math.sin(Math.PI * u);
     const ring = ringing * (arch * Math.cos(t * 34) * .7 + Math.sin(3 * Math.PI * u) * Math.cos(t * 71) * .3) * (1 - .5 * Math.abs(u - struckAt));
     pts[i].x = G.lerp(-30, w + 30, u);
-    pts[i].y = lineY + (u - .5) * w * .035 + arch * (7 - lift * 9) + ring + G.noise(t * .22 + u * 1.6, 3) * 2.4 * arch;
+    pts[i].y = lineY + (u - .5) * w * .035 + arch * (7 - lift * 9) + ring + G.noise(t * .22 + u * 1.6, 3) * 2.4 * arch
+      + Math.sin(Math.abs(u - .5) * w * .1 - t * 31) * G.voice.heard(Math.abs(u - .5) * w / 640) * 12 * arch * G.smooth(.02, .2, Math.abs(u - .5));
   }
 }
 const heightAt = x => { const u = G.clamp((x + 30) / (G.view.w + 60)) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(u)); return G.lerp(pts[i].y, pts[i + 1].y, u - i); };
@@ -4670,7 +4672,7 @@ function show() {
   G.flock.guide.show({ ...pose, x: x(), y: heightAt(x()) - size * FEET, size });
   G.flock.guide.follow(() => {
     breath = (Math.sin(G.time * 1.15) * .5 + .5) ** 3; stir = Math.max(0, G.noise(G.time * .6, 9) - .55) * 1.6;
-    pose.x = x(); pose.y = heightAt(pose.x) - size * FEET; pose.size = size; pose.open = breath * .05 + stir * .16;
+    pose.x = x(); pose.y = heightAt(pose.x) - size * FEET; pose.size = size; pose.open = breath * .05 + stir * .16 + (G.voice.playing ? .06 + .5 * G.voice.level : 0);
     pose.angle = Math.PI / 2 + .035;
     return pose;
   });
@@ -4680,13 +4682,27 @@ function show() {
 /* Resolves with the place she pressed, at the moment the others should come. */
 async function play() {
   G.hud.hint(G.voice && G.voice.any ? 'turn your sound up, then touch the butterfly' : 'touch the butterfly', { gesture: 'tap', delay: 2.4 });
+  /* A recording for this first moment. Browsers stay silent until she touches the page, so the first touch starts it
+     and the butterfly stays and listens. The next touch wakes it, whether the recording is over or not. */
+  let listening = !G.voice.has('start'), touched = false;
+  if (!listening) {
+    const mark = () => { touched = true; }, names = ['pointerdown', 'keydown'];
+    G.voice.begin('start');
+    names.forEach(n => addEventListener(n, mark, true));
+    const look = G.tick(() => { if (listening || touched || !G.voice.playing) return; listening = true; G.hud.hint('touch the butterfly when you are ready', { gesture: 'tap', delay: 2.4 }); });
+    off.push(() => { look(); names.forEach(n => removeEventListener(n, mark, true)); });
+  }
   await new Promise(done => {
-    const touch = e => { if (e && e.clientX) pluck(G.clamp(e.clientX / G.view.w), 7); done(); };
-    wake.addEventListener('click', touch, { once: true });
+    const touch = e => {
+      if (!listening && G.voice.busy('start')) { listening = true; if (e && e.clientX) pluck(G.clamp(e.clientX / G.view.w), 7); G.hud.hint('touch it again when you are ready', { gesture: 'tap', delay: 2 }); return; }
+      if (e && e.clientX) pluck(G.clamp(e.clientX / G.view.w), 7); done(); };
+    wake.addEventListener('click', touch);
     off.push(() => wake.removeEventListener('click', touch));
   });
   if (awake) return;
   awake = true;
+  G.voice.stop();
+  off.forEach(f => f()); off = [];
   G.hud.hint(null);
   G.buzz(12);
   G.sound.play('pluck', { gain: .9 });
