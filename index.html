@@ -3955,6 +3955,7 @@ const G = window.Gift;
 const { clamp, lerp, TAU } = G;
 
 let ctx, master, fx, music, room;
+const MUSIC_BOX = false;                     /* no music in the background: only the recordings and the small sounds */
 let on = true, songTag = null;
 let hushed = false, aside = false;           /* a recording is playing; a video is talking */
 
@@ -4251,7 +4252,7 @@ function build() {
   music = ctx.createGain(); music.gain.value = hushed ? 0 : 1.2; music.connect(master);
   const musicWet = ctx.createGain(); musicWet.gain.value = .6; music.connect(musicWet); musicWet.connect(room);
 
-  if (!songTag) timer = setInterval(writeAhead, 120);
+  if (!songTag && MUSIC_BOX) timer = setInterval(writeAhead, 120);
   /* prepare the rest in quiet moments, one sound at a time */
   const todo = Object.keys(RECIPES).flatMap(n => Array(VARIANTS[n] || 1).fill(n));
   const next = () => { const n = todo.shift(); if (n) { if ((bank[n] || []).length < (VARIANTS[n] || 1)) buffer(n); setTimeout(next, 60); } };
@@ -4262,7 +4263,7 @@ if (G.words.song) {
   songTag = new Audio();
   songTag.loop = true; songTag.preload = 'auto'; songTag.src = G.words.song;
   /* A missing or unreadable song falls back to the music box. */
-  songTag.addEventListener('error', () => { songTag = null; if (ctx && !timer) timer = setInterval(writeAhead, 120); });
+  songTag.addEventListener('error', () => { songTag = null; if (ctx && !timer && MUSIC_BOX) timer = setInterval(writeAhead, 120); });
 }
 
 /* How loud each kind of sound is just now. */
