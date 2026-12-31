@@ -6977,24 +6977,36 @@ addEventListener('hashchange', () => { const n = DOORS[location.hash.slice(1)]; 
 <script>
 /* What is personal is locked in gift.bin. The key is the part of the link after the # sign, which is never sent to any server. */
 (async () => {
-  const say = t => { const p = document.createElement('p'); p.textContent = t; p.style.cssText = 'position:fixed;z-index:9;inset:42% 28px auto;text-align:center;font-size:20px'; document.body.append(p); };
+  const p = document.createElement('p'); p.style.cssText = 'position:fixed;z-index:9;inset:42% 28px auto;text-align:center;font-size:20px'; document.body.append(p);
+  const say = t => { p.textContent = t; };
+  /* a slow connection gets to see that something is coming */
+  let come = 0, whole = 0; let shown = false; const wait = setTimeout(() => { shown = true; tick(); }, 900);
+  const tick = () => { say(whole > 1 ? `opening… ${Math.min(99, Math.round(come / whole * 100))}%` : 'opening…'); };
+  const get = async (name, fresh) => {
+    const got = await fetch(name, fresh ? { cache: 'no-cache' } : {}); if (!got.ok) throw 0;
+    whole = Math.max(whole, +got.headers.get('content-length') || 0);
+    if (!got.body || !got.body.getReader) return got.arrayBuffer();
+    const read = got.body.getReader(), bits = []; for (;;) { const { done, value } = await read.read(); if (done) break; bits.push(value); come += value.length; if (shown) tick(); }
+    return new Blob(bits).arrayBuffer();
+  };
   const key = location.hash.slice(1);
   if (key.length !== 22) return say('This is not the whole link. Please open the full link you were sent.');
   try {
     const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '=='), c => c.charCodeAt(0));
-    const got = await fetch('gift.bin', { cache: 'no-cache' }); if (!got.ok) throw 0;
-    const box = await got.arrayBuffer(), lock = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    let box = await get('gift.bin', true);
+    if (box.byteLength < 5000) { const list = JSON.parse(new TextDecoder().decode(box)); whole = list.size; come = 0; box = await new Blob(await Promise.all(list.pieces.map(n => get(n)))).arrayBuffer(); }
+    const lock = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.slice(0, 12) }, lock, box.slice(12));
     const n = new DataView(open).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(open, 4, n)));
     const KIND = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', wav: 'audio/wav' }, at = {};
     let from = 4 + n;
-    for (const [file, size] of head.files) { const end = file.split('.').pop().toLowerCase(); at[file] = URL.createObjectURL(new Blob([open.slice(from, from + size)], { type: KIND[end] || '' })) + '#.' + end; from += size; }
+    for (const [file, size, kind] of head.files) { const end = kind || file.split('.').pop().toLowerCase(); at[file] = URL.createObjectURL(new Blob([open.slice(from, from + size)], { type: KIND[end] || '' })) + '#.' + end; from += size; }
     new Function('window', head.words)(window); new Function('window', head.shapes)(window);
     const o = window.OURS, here = f => at[f] || f;
     o.photos.forEach(p => { p.file = here(p.file); }); for (const k in o.voices) o.voices[k] = o.voices[k].map(here); if (o.song) o.song = here(o.song);
     window.SHAPES = Object.fromEntries(Object.entries(window.SHAPES || {}).map(([f, s]) => [here(f), s]));
-    const s = document.createElement('script'); s.textContent = document.getElementById('story').textContent; document.body.append(s);
-  } catch (e) { console.error(e); say('This could not be opened. Please check the link and your connection, then try again.'); }
+    const s = document.createElement('script'); clearTimeout(wait); p.remove(); s.textContent = document.getElementById('story').textContent; document.body.append(s);
+  } catch (e) { clearTimeout(wait); console.error(e); say('This could not be opened. Please check the link and your connection, then try again.'); }
 })();
 </script>
 </body>
